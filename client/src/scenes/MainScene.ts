@@ -18,6 +18,7 @@ export class MainScene extends Phaser.Scene {
   private cardSprites: Map<string, Phaser.GameObjects.Rectangle> = new Map();
   /** Map from card id → Label text */
   private cardLabels: Map<string, Phaser.GameObjects.Text> = new Map();
+  private draggedCardId: string | null = null;
 
   constructor() {
     super({ key: "MainScene" });
@@ -90,6 +91,7 @@ export class MainScene extends Phaser.Scene {
               ease: "Sine.easeOut",
             });
           }
+          this.updateDepths();
         });
       });
 
@@ -139,10 +141,9 @@ export class MainScene extends Phaser.Scene {
           if (!this.room) return;
           const id = gameObject.getData("id");
           if (id) {
+            this.draggedCardId = id;
             this.room.send("drag_start", { id });
-            this.children.bringToTop(gameObject);
-            const label = this.cardLabels.get(id);
-            if (label) this.children.bringToTop(label);
+            this.updateDepths();
             gameObject.setData("clickStartX", undefined); // It's a drag, so cancel any potential click
           }
       });
@@ -163,6 +164,8 @@ export class MainScene extends Phaser.Scene {
           if (!this.room) return;
           const id = gameObject.getData("id");
           if (id) {
+             this.draggedCardId = null;
+             this.updateDepths();
              this.room.send("drop_card", { id });
           }
       });
@@ -172,6 +175,39 @@ export class MainScene extends Phaser.Scene {
       statusText.setColor("#ff6666");
       console.error("[MainScene] Failed to connect to Colyseus:", err);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Helper: sort rendering depths so stacks appear correctly
+  // -------------------------------------------------------------------------
+  private updateDepths() {
+    if (!this.room) return;
+    this.room.state.cards.forEach((card: CardState, key: string) => {
+        const sprite = this.cardSprites.get(key);
+        const label = this.cardLabels.get(key);
+        
+        // Base depth is Y coordinate
+        let depth = card.y;
+        
+        // If this card is part of the stack currently being dragged, bring it to front
+        let inDraggedStack = false;
+        let curr = key;
+        while (curr) {
+          if (curr === this.draggedCardId) {
+            inDraggedStack = true;
+            break;
+          }
+          const c = this.room.state.cards.get(curr);
+          curr = c ? c.parentId : "";
+        }
+        
+        if (inDraggedStack) {
+            depth += 5000;
+        }
+
+        if (sprite) sprite.setDepth(depth);
+        if (label) label.setDepth(depth + 0.1);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -202,6 +238,39 @@ export class MainScene extends Phaser.Scene {
 
     this.cardSprites.set(key, rect);
     this.cardLabels.set(key, label);
+
+    // Entry animation (pop out)
+    const targetY = card.y;
+    rect.setScale(0);
+    label.setScale(0);
+    
+    // Start them slightly higher
+    rect.y = targetY - 40;
+    label.y = targetY - 70;
+
+    this.tweens.add({
+      targets: [rect, label],
+      scaleX: 1,
+      scaleY: 1,
+      duration: 300,
+      ease: "Back.easeOut",
+    });
+
+    this.tweens.add({
+      targets: rect,
+      y: targetY,
+      duration: 500,
+      ease: "Bounce.easeOut",
+    });
+
+    this.tweens.add({
+      targets: label,
+      y: targetY - 30,
+      duration: 500,
+      ease: "Bounce.easeOut",
+    });
+
+    this.updateDepths();
 
     console.log(`[MainScene] Card '${key}' added at (${card.x}, ${card.y})`);
   }
