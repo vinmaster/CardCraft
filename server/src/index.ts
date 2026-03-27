@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { Server } from "colyseus";
 import { createServer } from "http";
+import path from "path";
 import { GameRoom } from "./rooms/GameRoom";
 
 const PORT = Number(process.env.PORT) || 2567;
@@ -9,7 +10,7 @@ const PORT = Number(process.env.PORT) || 2567;
 const app = express();
 
 app.use(cors({
-  origin: ["http://localhost:5173", "http://127.0.0.1:5173"],
+  origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
   credentials: true,
 }));
 
@@ -19,6 +20,9 @@ app.use(express.json());
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", timestamp: Date.now() });
 });
+
+// Serve compiled client files in production
+app.use(express.static(path.join(__dirname, "../../client/dist")));
 
 const httpServer = createServer(app);
 

@@ -1,0 +1,15 @@
+services:
+  node:
+    image: node:24-alpine
+    container_name: CardCraft
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: sh -c "npm run install:all && npm run build && npm start"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DOMAIN=test.vinmaster99.com
+    ports:
+      - 3000:3000

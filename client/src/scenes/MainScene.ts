@@ -60,7 +60,11 @@ export class MainScene extends Phaser.Scene {
     // 2. Connect to Colyseus
     // -----------------------------------------------------------------------
     try {
-      const client = new Client("ws://localhost:2567");
+      // Use dynamic host for production, fallback to 2567 for local vite dev server
+      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+      const host = window.location.port === "3000" ? "localhost:2567" : window.location.host;
+
+      const client = new Client(`${protocol}://${host}`);
       this.room = await client.joinOrCreate<{ cards: Map<string, CardState>; players: Map<string, PlayerState> }>("game_room");
 
       statusText.setText("Connected ✓  Click to move the card");
@@ -86,14 +90,14 @@ export class MainScene extends Phaser.Scene {
             let isBeingDragged = false;
             let curr = key;
             while (curr) {
-               if (curr === this.draggedCardId) { isBeingDragged = true; break; }
-               const c = this.room.state.cards.get(curr);
-               curr = c ? c.parentId : "";
+              if (curr === this.draggedCardId) { isBeingDragged = true; break; }
+              const c = this.room.state.cards.get(curr);
+              curr = c ? c.parentId : "";
             }
 
             const ease = isBeingDragged ? "Sine.easeOut" : "Back.easeOut";
             const duration = isBeingDragged ? 100 : 300;
-            
+
             this.tweens.add({
               targets: sprite,
               x: card.x,
@@ -102,39 +106,39 @@ export class MainScene extends Phaser.Scene {
               ease: ease,
             });
           }
-            
+
           if (card.type === "shop" && label) {
             const costLeft = 3 - ((card.value || 0) % 3);
             label.setText(`Shop\n(${costLeft} left)`);
           }
-          
+
           if ((card.type === "tree" || card.type === "gold_mine" || card.type === "stone_mine") && label) {
             let displayName = "Tree";
             if (card.type === "gold_mine") displayName = "Gold Mine";
             if (card.type === "stone_mine") displayName = "Stone Mine";
             label.setText(`${displayName}\n(${card.value} left)`);
           }
-          
+
           if (sprite) {
-             const pbBg = sprite.getByName("pbBg") as Phaser.GameObjects.Rectangle;
-             const pbFill = sprite.getByName("pbFill") as Phaser.GameObjects.Rectangle;
-             if (pbBg && pbFill) {
-               if (card.progress >= 0 && card.progress <= 100) {
-                 pbBg.setVisible(true);
-                 pbFill.setVisible(true);
-                 const targetWidth = (card.progress / 100) * 60;
-                 this.tweens.add({
-                   targets: pbFill,
-                   width: targetWidth,
-                   duration: 200,
-                   ease: "Linear"
-                 });
-               } else {
-                 pbBg.setVisible(false);
-                 pbFill.setVisible(false);
-                 pbFill.width = 0;
-               }
-             }
+            const pbBg = sprite.getByName("pbBg") as Phaser.GameObjects.Rectangle;
+            const pbFill = sprite.getByName("pbFill") as Phaser.GameObjects.Rectangle;
+            if (pbBg && pbFill) {
+              if (card.progress >= 0 && card.progress <= 100) {
+                pbBg.setVisible(true);
+                pbFill.setVisible(true);
+                const targetWidth = (card.progress / 100) * 60;
+                this.tweens.add({
+                  targets: pbFill,
+                  width: targetWidth,
+                  duration: 200,
+                  ease: "Linear"
+                });
+              } else {
+                pbBg.setVisible(false);
+                pbFill.setVisible(false);
+                pbFill.width = 0;
+              }
+            }
           }
 
           this.updateDepths();
@@ -156,14 +160,14 @@ export class MainScene extends Phaser.Scene {
       this.room.state.players.onAdd((player: PlayerState, sessionId: string) => {
         // Don't render a cursor for ourselves
         if (sessionId === this.room.sessionId) return;
-        
+
         const cursorContainer = this.add.container(player.cursorX, player.cursorY);
         cursorContainer.setDepth(10000); // Always on top
-        
+
         // Draw a simple cursor shape (an arrow)
-        const pointerShape = this.add.polygon(0, 0, [0,0, 15,10, 5,10, 0,20], 0xff33cc).setOrigin(0);
+        const pointerShape = this.add.polygon(0, 0, [0, 0, 15, 10, 5, 10, 0, 20], 0xff33cc).setOrigin(0);
         cursorContainer.add(pointerShape);
-        
+
         const label = this.add.text(10, 15, sessionId.substring(0, 4), {
           fontSize: "10px",
           color: "#ffffff",
@@ -171,20 +175,20 @@ export class MainScene extends Phaser.Scene {
           strokeThickness: 2
         });
         cursorContainer.add(label);
-        
+
         this.playerCursors.set(sessionId, cursorContainer);
 
         (player as unknown as { onChange: (cb: () => void) => void }).onChange(() => {
-           const cursor = this.playerCursors.get(sessionId);
-           if (cursor) {
-              this.tweens.add({
-                targets: cursor,
-                x: player.cursorX,
-                y: player.cursorY,
-                duration: 50,
-                ease: "Linear"
-              });
-           }
+          const cursor = this.playerCursors.get(sessionId);
+          if (cursor) {
+            this.tweens.add({
+              targets: cursor,
+              x: player.cursorX,
+              y: player.cursorY,
+              duration: 50,
+              ease: "Linear"
+            });
+          }
         });
       });
 
@@ -199,8 +203,8 @@ export class MainScene extends Phaser.Scene {
         if (!this.room) return;
         const now = this.time.now;
         if (now - lastMoveTime > 50) {
-           this.room.send("cursor_move", { x: Math.round(pointer.x), y: Math.round(pointer.y) });
-           lastMoveTime = now;
+          this.room.send("cursor_move", { x: Math.round(pointer.x), y: Math.round(pointer.y) });
+          lastMoveTime = now;
         }
       });
 
@@ -220,32 +224,32 @@ export class MainScene extends Phaser.Scene {
       });
 
       this.input.on("pointerup", (pointer: Phaser.Input.Pointer, gameObjects: Phaser.GameObjects.GameObject[]) => {
-          if (gameObjects.length > 0) {
-             const gameObject = gameObjects[0] as Phaser.GameObjects.Container;
-             const id = gameObject.getData("id");
-             if (id && gameObject.getData("clickStartX") !== undefined) {
-               const dx = pointer.x - gameObject.getData("clickStartX");
-               const dy = pointer.y - gameObject.getData("clickStartY");
-               const dt = this.time.now - gameObject.getData("clickStartTime");
-               if (Math.hypot(dx, dy) < 5 && dt < 300) {
-                 // It's a short click, notify server
-                 this.room.send("click_card", { id });
-                 this.spawnClickIndicator(pointer.x, pointer.y);
-                 gameObject.setData("clickStartX", undefined);
-               }
-             }
+        if (gameObjects.length > 0) {
+          const gameObject = gameObjects[0] as Phaser.GameObjects.Container;
+          const id = gameObject.getData("id");
+          if (id && gameObject.getData("clickStartX") !== undefined) {
+            const dx = pointer.x - gameObject.getData("clickStartX");
+            const dy = pointer.y - gameObject.getData("clickStartY");
+            const dt = this.time.now - gameObject.getData("clickStartTime");
+            if (Math.hypot(dx, dy) < 5 && dt < 300) {
+              // It's a short click, notify server
+              this.room.send("click_card", { id });
+              this.spawnClickIndicator(pointer.x, pointer.y);
+              gameObject.setData("clickStartX", undefined);
+            }
           }
+        }
       });
 
       this.input.on("dragstart", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container) => {
-          if (!this.room) return;
-          const id = gameObject.getData("id");
-          if (id) {
-            this.draggedCardId = id;
-            this.room.send("drag_start", { id });
-            this.updateDepths();
-            gameObject.setData("clickStartX", undefined); // It's a drag, so cancel any potential click
-          }
+        if (!this.room) return;
+        const id = gameObject.getData("id");
+        if (id) {
+          this.draggedCardId = id;
+          this.room.send("drag_start", { id });
+          this.updateDepths();
+          gameObject.setData("clickStartX", undefined); // It's a drag, so cancel any potential click
+        }
       });
 
       this.input.on("drag", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container, dragX: number, dragY: number) => {
@@ -259,15 +263,15 @@ export class MainScene extends Phaser.Scene {
           });
         }
       });
-      
+
       this.input.on("dragend", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container) => {
-          if (!this.room) return;
-          const id = gameObject.getData("id");
-          if (id) {
-             this.draggedCardId = null;
-             this.updateDepths();
-             this.room.send("drop_card", { id });
-          }
+        if (!this.room) return;
+        const id = gameObject.getData("id");
+        if (id) {
+          this.draggedCardId = null;
+          this.updateDepths();
+          this.room.send("drop_card", { id });
+        }
       });
 
     } catch (err) {
@@ -283,30 +287,30 @@ export class MainScene extends Phaser.Scene {
   private updateDepths() {
     if (!this.room) return;
     this.room.state.cards.forEach((card: CardState, key: string) => {
-        const sprite = this.cardSprites.get(key);
-        const label = this.cardLabels.get(key);
-        
-        // Base depth is Y coordinate
-        let depth = card.y;
-        
-        // If this card is part of the stack currently being dragged, bring it to front
-        let inDraggedStack = false;
-        let curr = key;
-        while (curr) {
-          if (curr === this.draggedCardId) {
-            inDraggedStack = true;
-            break;
-          }
-          const c = this.room.state.cards.get(curr);
-          curr = c ? c.parentId : "";
-        }
-        
-        if (inDraggedStack) {
-            depth += 5000;
-        }
+      const sprite = this.cardSprites.get(key);
+      const label = this.cardLabels.get(key);
 
-        if (sprite) sprite.setDepth(depth);
-        if (label) label.setDepth(depth + 0.1);
+      // Base depth is Y coordinate
+      let depth = card.y;
+
+      // If this card is part of the stack currently being dragged, bring it to front
+      let inDraggedStack = false;
+      let curr = key;
+      while (curr) {
+        if (curr === this.draggedCardId) {
+          inDraggedStack = true;
+          break;
+        }
+        const c = this.room.state.cards.get(curr);
+        curr = c ? c.parentId : "";
+      }
+
+      if (inDraggedStack) {
+        depth += 5000;
+      }
+
+      if (sprite) sprite.setDepth(depth);
+      if (label) label.setDepth(depth + 0.1);
     });
   }
 
@@ -329,7 +333,7 @@ export class MainScene extends Phaser.Scene {
     if (card.type === "worker") color = 0x4682b4; // steel blue
     if (card.type === "tree") color = 0x2e8b57; // sea green
     if (card.type === "wood") color = 0xdeb887; // burly wood
-    
+
     const isZone = card.type === "shop" || card.type === "sell_box";
     if (isZone) {
       CARD_W = 100;
@@ -403,7 +407,7 @@ export class MainScene extends Phaser.Scene {
     // Entry animation (pop out)
     const targetY = card.y;
     container.setScale(0);
-    
+
     this.tweens.add({
       targets: container,
       scaleX: 1,
