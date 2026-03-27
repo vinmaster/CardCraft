@@ -14,12 +14,19 @@ interface CardState {
   progress: number;
 }
 
+interface PlayerState {
+  sessionId: string;
+  cursorX: number;
+  cursorY: number;
+}
+
 export class MainScene extends Phaser.Scene {
   private room!: Room;
   /** Map from card id → Phaser Container used to visually represent each card */
   private cardSprites: Map<string, Phaser.GameObjects.Container> = new Map();
   /** Map from card id → Label text */
   private cardLabels: Map<string, Phaser.GameObjects.Text> = new Map();
+  private playerCursors: Map<string, Phaser.GameObjects.Container> = new Map();
   private draggedCardId: string | null = null;
 
   constructor() {
@@ -54,7 +61,7 @@ export class MainScene extends Phaser.Scene {
     // -----------------------------------------------------------------------
     try {
       const client = new Client("ws://localhost:2567");
-      this.room = await client.joinOrCreate<{ cards: Map<string, CardState> }>("game_room");
+      this.room = await client.joinOrCreate<{ cards: Map<string, CardState>; players: Map<string, PlayerState> }>("game_room");
 
       statusText.setText("Connected ✓  Click to move the card");
       this.time.delayedCall(2000, () => statusText.destroy());
@@ -134,6 +141,60 @@ export class MainScene extends Phaser.Scene {
         if (label) label.destroy();
         this.cardSprites.delete(key);
         this.cardLabels.delete(key);
+      });
+
+      // -------------------------------------------------------------------
+      // 4. Players (Cursors)
+      // -------------------------------------------------------------------
+      this.room.state.players.onAdd((player: PlayerState, sessionId: string) => {
+        // Don't render a cursor for ourselves
+        if (sessionId === this.room.sessionId) return;
+        
+        const cursorContainer = this.add.container(player.cursorX, player.cursorY);
+        cursorContainer.setDepth(10000); // Always on top
+        
+        // Draw a simple cursor shape (an arrow)
+        const pointerShape = this.add.polygon(0, 0, [0,0, 15,10, 5,10, 0,20], 0xff33cc).setOrigin(0);
+        cursorContainer.add(pointerShape);
+        
+        const label = this.add.text(10, 15, sessionId.substring(0, 4), {
+          fontSize: "10px",
+          color: "#ffffff",
+          stroke: "#000000",
+          strokeThickness: 2
+        });
+        cursorContainer.add(label);
+        
+        this.playerCursors.set(sessionId, cursorContainer);
+
+        (player as unknown as { onChange: (cb: () => void) => void }).onChange(() => {
+           const cursor = this.playerCursors.get(sessionId);
+           if (cursor) {
+              this.tweens.add({
+                targets: cursor,
+                x: player.cursorX,
+                y: player.cursorY,
+                duration: 50,
+                ease: "Linear"
+              });
+           }
+        });
+      });
+
+      this.room.state.players.onRemove((player: PlayerState, sessionId: string) => {
+        const cursor = this.playerCursors.get(sessionId);
+        if (cursor) cursor.destroy();
+        this.playerCursors.delete(sessionId);
+      });
+
+      let lastMoveTime = 0;
+      this.input.on("pointermove", (pointer: Phaser.Input.Pointer) => {
+        if (!this.room) return;
+        const now = this.time.now;
+        if (now - lastMoveTime > 50) {
+           this.room.send("cursor_move", { x: Math.round(pointer.x), y: Math.round(pointer.y) });
+           lastMoveTime = now;
+        }
       });
 
       // -------------------------------------------------------------------

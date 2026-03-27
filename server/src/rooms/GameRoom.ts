@@ -1,6 +1,7 @@
 import { Room, Client } from "colyseus";
 import { GameState } from "../schema/GameState";
 import { Card } from "../schema/Card";
+import { Player } from "../schema/Player";
 
 interface MoveCardMessage {
   id: string;
@@ -166,16 +167,29 @@ export class GameRoom extends Room<GameState> {
       }
     });
 
+    this.onMessage("cursor_move", (client: Client, data: { x: number; y: number }) => {
+      const player = this.state.players.get(client.sessionId);
+      if (player) {
+        player.cursorX = data.x;
+        player.cursorY = data.y;
+      }
+    });
 
     console.log("[GameRoom] Room created, test card seeded at (100, 100)");
   }
 
   onJoin(client: Client) {
     console.log(`[GameRoom] ${client.sessionId} joined`);
+    const player = new Player();
+    player.sessionId = client.sessionId;
+    player.cursorX = -100;
+    player.cursorY = -100;
+    this.state.players.set(client.sessionId, player);
   }
 
   onLeave(client: Client) {
     console.log(`[GameRoom] ${client.sessionId} left`);
+    this.state.players.delete(client.sessionId);
   }
 
   onDispose() {
