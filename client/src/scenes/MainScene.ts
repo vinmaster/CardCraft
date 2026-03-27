@@ -108,8 +108,9 @@ export class MainScene extends Phaser.Scene {
             label.setText(`Shop\n(${costLeft} left)`);
           }
           
-          if (card.type === "tree" && label) {
-            label.setText(`tree\n(${card.value} left)`);
+          if ((card.type === "tree" || card.type === "gold_mine") && label) {
+            const displayName = card.type === "gold_mine" ? "Gold Mine" : "Tree";
+            label.setText(`${displayName}\n(${card.value} left)`);
           }
           
           if (sprite) {
@@ -317,7 +318,8 @@ export class MainScene extends Phaser.Scene {
     let strokeColor = 0x4a3b2b;
     let strokeWidth = 2;
 
-    let color = 0xf5e6c8; // basic (beige)
+    let color = 0xf5e6c8; // beige generic
+    if (card.type === "gold_mine") color = 0xb8860b; // dark golden rod
     if (card.type === "coin") color = 0xffd700; // gold
     if (card.type === "booster") color = 0x8a2be2; // purple
     if (card.type === "worker") color = 0x4682b4; // steel blue
@@ -356,8 +358,9 @@ export class MainScene extends Phaser.Scene {
     }
 
     let labelText = `${card.type}\n${card.id}`;
-    if (card.type === "tree") {
-      labelText = `tree\n(${card.value} left)`;
+    if (card.type === "tree" || card.type === "gold_mine") {
+      const displayName = card.type === "gold_mine" ? "Gold Mine" : "Tree";
+      labelText = `${displayName}\n(${card.value} left)`;
     }
     if (card.type === "shop") {
       const costLeft = 3 - ((card.value || 0) % 3);
