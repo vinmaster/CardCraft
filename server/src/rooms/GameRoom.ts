@@ -14,8 +14,8 @@ export class GameRoom extends Room<GameState> {
   onCreate(_options: Record<string, unknown>) {
     this.setState(new GameState());
 
-    // Loop at 1 tick per second for worker progress
-    this.setSimulationInterval((deltaTime) => this.update(deltaTime), 1000);
+    // Loop at 5 ticks per second for smooth progress bars
+    this.setSimulationInterval((deltaTime) => this.update(deltaTime), 200);
 
     // Seed test cards so the client has something to interact with immediately
     this.spawnCard("card_1", "basic", 100, 100);
@@ -194,20 +194,44 @@ export class GameRoom extends Room<GameState> {
   }
 
   update(deltaTime: number) {
+    // Optimization: Build a quick lookup of parentId -> child card to trace stacks
+    const getChildren = new Map<string, Card>();
+    this.state.cards.forEach(c => {
+      if (c.parentId) getChildren.set(c.parentId, c);
+    });
+
     this.state.cards.forEach((card) => {
-      if (card.type === "worker" && card.parentId) {
-        const parent = this.state.cards.get(card.parentId);
-        if (parent && parent.type === "basic") {
+      // Only "basic" cards act as production centers
+      if (card.type === "basic") {
+        let workerCount = 0;
+        let curr = getChildren.get(card.id);
+        
+        // Count consecutive workers stacked on this basic card
+        while (curr && curr.type === "worker") {
+          workerCount++;
+          curr = getChildren.get(curr.id);
+        }
+
+        if (workerCount > 0) {
+          // Calculate dynamic spawn time based on workers
+          // 1 worker: 5000ms, 2 workers: 3000ms, 3 workers: 1500ms...
+          // Floor at 1000ms minimum to prevent infinite spam
+          const spawnTime = Math.max(1000, 5000 - ((workerCount - 1) * 2000));
+          
           let timer = this.workerTimers.get(card.id) || 0;
           timer += deltaTime;
-          if (timer >= 5000) { // 5 seconds
+          
+          card.progress = Math.min(100, Math.floor((timer / spawnTime) * 100));
+          
+          if (timer >= spawnTime) {
             timer = 0;
             const rId = "coin_" + Math.random().toString(36).substr(2, 6);
-            // Spawn coin near the worker
+            // Spawn coin physically underneath the stack
             this.spawnCard(rId, "coin", card.x + (Math.random() * 40 - 20), card.y + 60);
           }
           this.workerTimers.set(card.id, timer);
         } else {
+          card.progress = -1;
           this.workerTimers.delete(card.id);
         }
       }
@@ -222,6 +246,7 @@ export class GameRoom extends Room<GameState> {
     card.y = y;
     card.parentId = "";
     card.value = 0;
+    card.progress = -1;
     this.state.cards.set(id, card);
   }
 }

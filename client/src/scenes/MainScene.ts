@@ -11,12 +11,13 @@ interface CardState {
   y: number;
   parentId: string;
   value: number;
+  progress: number;
 }
 
 export class MainScene extends Phaser.Scene {
   private room!: Room;
-  /** Map from card id → Phaser Rectangle used to visually represent each card */
-  private cardSprites: Map<string, Phaser.GameObjects.Rectangle> = new Map();
+  /** Map from card id → Phaser Container used to visually represent each card */
+  private cardSprites: Map<string, Phaser.GameObjects.Container> = new Map();
   /** Map from card id → Label text */
   private cardLabels: Map<string, Phaser.GameObjects.Text> = new Map();
   private draggedCardId: string | null = null;
@@ -83,20 +84,34 @@ export class MainScene extends Phaser.Scene {
               ease: "Sine.easeOut",
             });
           }
-          if (label) {
-            this.tweens.add({
-              targets: label,
-              x: card.x,
-              y: card.y - 30,
-              duration: 150,
-              ease: "Sine.easeOut",
-            });
             
-            if (card.type === "shop") {
-              const costLeft = 3 - ((card.value || 0) % 3);
-              label.setText(`Shop\n(${costLeft} left)`);
-            }
+          if (card.type === "shop" && label) {
+            const costLeft = 3 - ((card.value || 0) % 3);
+            label.setText(`Shop\n(${costLeft} left)`);
           }
+          
+          if (sprite) {
+             const pbBg = sprite.getByName("pbBg") as Phaser.GameObjects.Rectangle;
+             const pbFill = sprite.getByName("pbFill") as Phaser.GameObjects.Rectangle;
+             if (pbBg && pbFill) {
+               if (card.progress >= 0 && card.progress <= 100) {
+                 pbBg.setVisible(true);
+                 pbFill.setVisible(true);
+                 const targetWidth = (card.progress / 100) * 60;
+                 this.tweens.add({
+                   targets: pbFill,
+                   width: targetWidth,
+                   duration: 200,
+                   ease: "Linear"
+                 });
+               } else {
+                 pbBg.setVisible(false);
+                 pbFill.setVisible(false);
+                 pbFill.width = 0;
+               }
+             }
+          }
+
           this.updateDepths();
         });
       });
@@ -115,7 +130,7 @@ export class MainScene extends Phaser.Scene {
       // -------------------------------------------------------------------
       this.input.on("pointerdown", (pointer: Phaser.Input.Pointer, gameObjects: Phaser.GameObjects.GameObject[]) => {
         if (gameObjects.length > 0) {
-          const gameObject = gameObjects[0] as Phaser.GameObjects.Rectangle;
+          const gameObject = gameObjects[0] as Phaser.GameObjects.Container;
           const id = gameObject.getData("id");
           if (id) {
             gameObject.setData("clickStartX", pointer.x);
@@ -127,7 +142,7 @@ export class MainScene extends Phaser.Scene {
 
       this.input.on("pointerup", (pointer: Phaser.Input.Pointer, gameObjects: Phaser.GameObjects.GameObject[]) => {
           if (gameObjects.length > 0) {
-             const gameObject = gameObjects[0] as Phaser.GameObjects.Rectangle;
+             const gameObject = gameObjects[0] as Phaser.GameObjects.Container;
              const id = gameObject.getData("id");
              if (id && gameObject.getData("clickStartX") !== undefined) {
                const dx = pointer.x - gameObject.getData("clickStartX");
@@ -143,7 +158,7 @@ export class MainScene extends Phaser.Scene {
           }
       });
 
-      this.input.on("dragstart", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle) => {
+      this.input.on("dragstart", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container) => {
           if (!this.room) return;
           const id = gameObject.getData("id");
           if (id) {
@@ -154,7 +169,7 @@ export class MainScene extends Phaser.Scene {
           }
       });
 
-      this.input.on("drag", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle, dragX: number, dragY: number) => {
+      this.input.on("drag", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container, dragX: number, dragY: number) => {
         if (!this.room) return;
         const id = gameObject.getData("id");
         if (id) {
@@ -166,7 +181,7 @@ export class MainScene extends Phaser.Scene {
         }
       });
       
-      this.input.on("dragend", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle) => {
+      this.input.on("dragend", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Container) => {
           if (!this.room) return;
           const id = gameObject.getData("id");
           if (id) {
@@ -220,25 +235,47 @@ export class MainScene extends Phaser.Scene {
   // Helper: create a rectangle + label for a given card state
   // -------------------------------------------------------------------------
   private createCardSprite(card: CardState, key: string) {
-    const CARD_W = 80;
-    const CARD_H = 110;
+    let CARD_W = 80;
+    let CARD_H = 110;
+    let fillAlpha = 1;
+    let strokeColor = 0x4a3b2b;
+    let strokeWidth = 2;
 
     let color = 0xf5e6c8; // basic (beige)
     if (card.type === "coin") color = 0xffd700; // gold
     if (card.type === "booster") color = 0x8a2be2; // purple
     if (card.type === "worker") color = 0x4682b4; // steel blue
-    if (card.type === "shop") color = 0x228b22; // forest green
-    if (card.type === "sell_box") color = 0xcd5c5c; // indian red
-
-    const rect = this.add.rectangle(card.x, card.y, CARD_W, CARD_H, color)
-      .setStrokeStyle(2, 0x4a3b2b)
-      .setInteractive({ useHandCursor: true });
-
-    if (card.type !== "shop" && card.type !== "sell_box") {
-        this.input.setDraggable(rect);
-    }
     
-    rect.setData('id', key);
+    const isZone = card.type === "shop" || card.type === "sell_box";
+    if (isZone) {
+      CARD_W = 100;
+      CARD_H = 130;
+      fillAlpha = 0.2; // subtle backdrop
+      strokeWidth = 3; // strong edge
+      if (card.type === "shop") {
+        color = 0x228b22; // forest green
+        strokeColor = 0x228b22;
+      } else {
+        color = 0xcd5c5c; // indian red
+        strokeColor = 0xcd5c5c;
+      }
+    }
+
+    const container = this.add.container(card.x, card.y - 40);
+    container.setSize(CARD_W, CARD_H);
+    container.setInteractive({ useHandCursor: true });
+    this.input.setDraggable(container);
+    container.setData('id', key);
+
+    const rect = this.add.rectangle(0, 0, CARD_W, CARD_H, color, fillAlpha)
+      .setStrokeStyle(strokeWidth, strokeColor);
+    container.add(rect);
+
+    if (isZone) {
+      const innerRect = this.add.rectangle(0, 5, 80, 110, 0x000000, 0)
+        .setStrokeStyle(2, strokeColor, 0.4);
+      container.add(innerRect);
+    }
 
     let labelText = `${card.type}\n${card.id}`;
     if (card.type === "shop") {
@@ -247,27 +284,38 @@ export class MainScene extends Phaser.Scene {
     }
     if (card.type === "sell_box") labelText = `Sell Box`;
 
-    const label = this.add.text(card.x, card.y - 30, labelText, {
+    // Position label dynamically
+    const labelY = isZone ? -45 : -30;
+    const label = this.add.text(0, labelY, labelText, {
       fontSize: "11px",
       color: "#2c1a0e",
       fontFamily: "monospace",
       align: "center",
+      fontStyle: isZone ? "bold" : "normal"
     }).setOrigin(0.5);
+    container.add(label);
 
-    this.cardSprites.set(key, rect);
+    // Progress Bar components
+    const pbBg = this.add.rectangle(0, -65, 60, 8, 0x000000, 0.5);
+    pbBg.name = "pbBg";
+    pbBg.setVisible(false);
+    container.add(pbBg);
+
+    const pbFill = this.add.rectangle(-30, -65, 0, 8, 0x44ff44);
+    pbFill.name = "pbFill";
+    pbFill.setOrigin(0, 0.5);
+    pbFill.setVisible(false);
+    container.add(pbFill);
+
+    this.cardSprites.set(key, container);
     this.cardLabels.set(key, label);
 
     // Entry animation (pop out)
     const targetY = card.y;
-    rect.setScale(0);
-    label.setScale(0);
+    container.setScale(0);
     
-    // Start them slightly higher
-    rect.y = targetY - 40;
-    label.y = targetY - 70;
-
     this.tweens.add({
-      targets: [rect, label],
+      targets: container,
       scaleX: 1,
       scaleY: 1,
       duration: 300,
@@ -275,15 +323,8 @@ export class MainScene extends Phaser.Scene {
     });
 
     this.tweens.add({
-      targets: rect,
+      targets: container,
       y: targetY,
-      duration: 500,
-      ease: "Bounce.easeOut",
-    });
-
-    this.tweens.add({
-      targets: label,
-      y: targetY - 30,
       duration: 500,
       ease: "Bounce.easeOut",
     });

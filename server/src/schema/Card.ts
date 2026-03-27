@@ -7,4 +7,5 @@ export class Card extends Schema {
   @type("number") y: number = 0;
   @type("string") parentId: string = ""; // empty string = no parent
   @type("number") value: number = 0;
+  @type("number") progress: number = -1; // -1 means no progress bar
 }
