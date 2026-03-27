@@ -135,32 +135,11 @@ export class GameRoom extends Room<GameState> {
               }
             }
 
-            // Spawn a coin for every card successfully sold as a single stack
-            let firstCoinId: string | null = null;
-            let previousCoinId: string | null = null;
-
+            // Spawn a coin for every card successfully sold
             for (let i = 0; i < soldCount; i++) {
               const rId = "coin_" + Math.random().toString(36).substr(2, 6);
-              this.spawnCard(rId, "coin", target.x + 80, target.y + (i * 20));
-
-              const spawnedCoin = this.state.cards.get(rId);
-              if (spawnedCoin) {
-                // Ensure perfect visual stacking offset regardless of individual spawn clamps
-                spawnedCoin.y = target.y + (i * 20);
-
-                if (previousCoinId) {
-                  spawnedCoin.parentId = previousCoinId;
-                } else {
-                  firstCoinId = rId;
-                }
-                previousCoinId = rId;
-              }
-            }
-
-            // If the stack is too tall and goes off screen, push the entire stack back
-            if (firstCoinId) {
-              const rootCoin = this.state.cards.get(firstCoinId);
-              if (rootCoin) this.enforceBounds(rootCoin);
+              // Scatter spawn coordinates and enable autoStack to vacuum onto piles
+              this.spawnCard(rId, "coin", target.x + 80 + (Math.random() * 40 - 20), target.y + (Math.random() * 40 - 20), true);
             }
 
             console.log(`[GameRoom] Sell box consumed ${soldCount} cards.`);
