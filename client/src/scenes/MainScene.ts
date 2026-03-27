@@ -57,53 +57,55 @@ export class MainScene extends Phaser.Scene {
       this.time.delayedCall(2000, () => statusText.destroy());
 
       // -------------------------------------------------------------------
-      // 3. onAdd — a new card appeared in the server state; create a sprite
+      // 3. onAdd — a new card appeared in server state; create sprite and
+      //    attach a per-card onChange listener directly on the card instance.
+      //
+      //    NOTE: In Colyseus v0.15, MapSchema.onChange fires only when map
+      //    entries are added/replaced — NOT when nested Schema properties
+      //    change. The correct pattern is card.onChange() inside onAdd.
       // -------------------------------------------------------------------
       this.room.state.cards.onAdd((card: CardState, key: string) => {
         this.createCardSprite(card, key);
-      });
 
-      // -------------------------------------------------------------------
-      // 4. onChange — a card's state changed; lerp the sprite to new coords
-      //    Per the skill: "smoothly lerp the Phaser sprites to their new X/Y"
-      // -------------------------------------------------------------------
-      this.room.state.cards.onChange((card: CardState, key: string) => {
-        const sprite = this.cardSprites.get(key);
-        const label = this.cardLabels.get(key);
-        if (sprite) {
-          this.tweens.add({
-            targets: sprite,
-            x: card.x,
-            y: card.y,
-            duration: 150,
-            ease: "Sine.easeOut",
-          });
-        }
-        if (label) {
-          this.tweens.add({
-            targets: label,
-            x: card.x,
-            y: card.y - 30,
-            duration: 150,
-            ease: "Sine.easeOut",
-          });
-        }
-      });
+        // Listen for property mutations on this specific card instance
+        (card as unknown as { onChange: (cb: () => void) => void }).onChange(() => {
+          const sprite = this.cardSprites.get(key);
+          const label = this.cardLabels.get(key);
 
-      // -------------------------------------------------------------------
-      // 5. Click handler — send move_card to server (client never self-mutates)
-      //    Per the skill: client sends message, waits for server state delta
-      // -------------------------------------------------------------------
-      this.input.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-        if (!this.room) return;
-        this.room.send("move_card", {
-          id: "card_1",
-          x: Math.round(pointer.x),
-          y: Math.round(pointer.y),
+          if (sprite) {
+            this.tweens.add({
+              targets: sprite,
+              x: card.x,
+              y: card.y,
+              duration: 150,
+              ease: "Sine.easeOut",
+            });
+          }
+          if (label) {
+            this.tweens.add({
+              targets: label,
+              x: card.x,
+              y: card.y - 30,
+              duration: 150,
+              ease: "Sine.easeOut",
+            });
+          }
         });
+      });
 
-        // Visual "click burst" for feedback while we await the server echo
-        this.spawnClickIndicator(pointer.x, pointer.y);
+      // -------------------------------------------------------------------
+      // 5. Drag handler — send move_card to server when card is dragged
+      // -------------------------------------------------------------------
+      this.input.on("drag", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle, dragX: number, dragY: number) => {
+        if (!this.room) return;
+        const id = gameObject.getData("id");
+        if (id) {
+          this.room.send("move_card", {
+            id,
+            x: Math.round(dragX),
+            y: Math.round(dragY),
+          });
+        }
       });
 
     } catch (err) {
@@ -121,7 +123,11 @@ export class MainScene extends Phaser.Scene {
     const CARD_H = 110;
 
     const rect = this.add.rectangle(card.x, card.y, CARD_W, CARD_H, 0xf5e6c8)
-      .setStrokeStyle(2, 0xa0805a);
+      .setStrokeStyle(2, 0xa0805a)
+      .setInteractive({ useHandCursor: true });
+
+    this.input.setDraggable(rect);
+    rect.setData('id', key);
 
     const label = this.add.text(card.x, card.y - 30, `${card.type}\n${card.id}`, {
       fontSize: "11px",
