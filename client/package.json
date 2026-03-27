@@ -1,0 +1,19 @@
+{
+  "name": "cardcraft-client",
+  "version": "1.0.0",
+  "description": "CardCraft Phaser 3 client",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "colyseus.js": "^0.15.9",
+    "phaser": "^3.80.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3",
+    "vite": "^5.1.0"
+  }
+}
