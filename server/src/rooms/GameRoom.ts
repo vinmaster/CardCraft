@@ -9,17 +9,20 @@ interface MoveCardMessage {
 }
 
 export class GameRoom extends Room<GameState> {
+  private workerTimers = new Map<string, number>();
+
   onCreate(_options: Record<string, unknown>) {
     this.setState(new GameState());
 
-    // Seed one test card so the client has something to interact with immediately
-    const testCard = new Card();
-    testCard.id = "card_1";
-    testCard.type = "basic";
-    testCard.x = 100;
-    testCard.y = 100;
-    testCard.parentId = "";
-    this.state.cards.set("card_1", testCard);
+    // Loop at 1 tick per second for worker progress
+    this.setSimulationInterval((deltaTime) => this.update(deltaTime), 1000);
+
+    // Seed test cards so the client has something to interact with immediately
+    this.spawnCard("card_1", "basic", 100, 100);
+    this.spawnCard("card_2", "basic", 200, 100);
+    this.spawnCard("card_3", "booster", 100, 250);
+    this.spawnCard("card_4", "worker", 250, 250);
+    this.spawnCard("card_5", "coin", 350, 250);
 
     // Listen for move_card messages from clients
     this.onMessage("move_card", (client: Client, data: MoveCardMessage) => {
@@ -28,11 +31,108 @@ export class GameRoom extends Room<GameState> {
         console.warn(`[GameRoom] move_card ignored — card '${data.id}' not found`);
         return;
       }
-      // Server validates and applies the new position (authoritative update)
-      card.x = data.x;
-      card.y = data.y;
+      
+      const dx = data.x - card.x;
+      const dy = data.y - card.y;
+
+      const moveRecursively = (currentCard: Card, offsetX: number, offsetY: number) => {
+        currentCard.x += offsetX;
+        currentCard.y += offsetY;
+        
+        // Find children and move them too
+        this.state.cards.forEach((child) => {
+          if (child.parentId === currentCard.id) {
+            moveRecursively(child, offsetX, offsetY);
+          }
+        });
+      };
+
+      moveRecursively(card, dx, dy);
       console.log(`[GameRoom] Moved '${data.id}' to (${data.x}, ${data.y}) by ${client.sessionId}`);
     });
+
+    this.onMessage("drag_start", (client: Client, data: { id: string }) => {
+      const card = this.state.cards.get(data.id);
+      if (card) {
+        card.parentId = "";
+        console.log(`[GameRoom] Detached '${data.id}' for dragging`);
+      }
+    });
+
+    this.onMessage("drop_card", (client: Client, data: { id: string }) => {
+      const card = this.state.cards.get(data.id);
+      if (!card) return;
+
+      let bestTarget: Card | null = null;
+      let minDistance = 50; 
+
+      this.state.cards.forEach((target) => {
+        if (target.id === card.id) return;
+        
+        // Prevent cyclic dependencies
+        let isDescendant = false;
+        let curr = target;
+        while (curr.parentId) {
+          if (curr.parentId === card.id) {
+            isDescendant = true; break;
+          }
+          curr = this.state.cards.get(curr.parentId)!;
+          if (!curr) break;
+        }
+        if (isDescendant) return;
+
+        const dist = Math.hypot(card.x - target.x, card.y - target.y);
+        if (dist < minDistance) {
+          if (card.type === target.type || (card.type === "worker" && target.type === "basic")) {
+            bestTarget = target;
+            minDistance = dist;
+          }
+        }
+      });
+
+      if (bestTarget) {
+        card.parentId = bestTarget.id;
+        const targetCard = bestTarget as Card;
+        // Shift logically stacked items slightly
+        const targetY = targetCard.y + 20;
+        const targetX = targetCard.x;
+
+        const dy = targetY - card.y;
+        const dx = targetX - card.x;
+        
+        const offsetChildren = (currentCard: Card, offsetX: number, offsetY: number) => {
+           this.state.cards.forEach((child) => {
+             if (child.parentId === currentCard.id) {
+               child.x += offsetX;
+               child.y += offsetY;
+               offsetChildren(child, offsetX, offsetY);
+             }
+           });
+        };
+        
+        card.x += dx;
+        card.y += dy;
+        offsetChildren(card, dx, dy);
+        console.log(`[GameRoom] Stacked '${card.id}' on '${targetCard.id}'`);
+      }
+    });
+
+    this.onMessage("click_card", (client: Client, data: { id: string }) => {
+      const card = this.state.cards.get(data.id);
+      if (!card) return;
+
+      if (card.type === "booster") {
+        this.state.cards.delete(card.id);
+        const types = ["basic", "coin", "worker", "basic"];
+        for(let i = 0; i < 3; i++) {
+            const newType = types[Math.floor(Math.random() * types.length)];
+            const rId = "card_" + Math.random().toString(36).substr(2, 6);
+            this.spawnCard(rId, newType, card.x + ((i - 1) * 60), card.y - 40);
+        }
+        console.log(`[GameRoom] Opened booster ${card.id}`);
+      }
+    });
+
 
     console.log("[GameRoom] Room created, test card seeded at (100, 100)");
   }
@@ -48,4 +148,36 @@ export class GameRoom extends Room<GameState> {
   onDispose() {
     console.log("[GameRoom] Room disposed");
   }
+
+  update(deltaTime: number) {
+    this.state.cards.forEach((card) => {
+      if (card.type === "worker" && card.parentId) {
+        const parent = this.state.cards.get(card.parentId);
+        if (parent && parent.type === "basic") {
+          let timer = this.workerTimers.get(card.id) || 0;
+          timer += deltaTime;
+          if (timer >= 5000) { // 5 seconds
+            timer = 0;
+            const rId = "coin_" + Math.random().toString(36).substr(2, 6);
+            // Spawn coin near the worker
+            this.spawnCard(rId, "coin", card.x + (Math.random() * 40 - 20), card.y + 60);
+          }
+          this.workerTimers.set(card.id, timer);
+        } else {
+          this.workerTimers.delete(card.id);
+        }
+      }
+    });
+  }
+
+  private spawnCard(id: string, type: string, x: number, y: number) {
+    const card = new Card();
+    card.id = id;
+    card.type = type;
+    card.x = x;
+    card.y = y;
+    card.parentId = "";
+    this.state.cards.set(id, card);
+  }
 }
+

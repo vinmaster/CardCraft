@@ -93,9 +93,60 @@ export class MainScene extends Phaser.Scene {
         });
       });
 
+      this.room.state.cards.onRemove((card: CardState, key: string) => {
+        const sprite = this.cardSprites.get(key);
+        const label = this.cardLabels.get(key);
+        if (sprite) sprite.destroy();
+        if (label) label.destroy();
+        this.cardSprites.delete(key);
+        this.cardLabels.delete(key);
+      });
+
       // -------------------------------------------------------------------
       // 5. Drag handler — send move_card to server when card is dragged
       // -------------------------------------------------------------------
+      this.input.on("pointerdown", (pointer: Phaser.Input.Pointer, gameObjects: Phaser.GameObjects.GameObject[]) => {
+        if (gameObjects.length > 0) {
+          const gameObject = gameObjects[0] as Phaser.GameObjects.Rectangle;
+          const id = gameObject.getData("id");
+          if (id) {
+            gameObject.setData("clickStartX", pointer.x);
+            gameObject.setData("clickStartY", pointer.y);
+            gameObject.setData("clickStartTime", this.time.now);
+          }
+        }
+      });
+
+      this.input.on("pointerup", (pointer: Phaser.Input.Pointer, gameObjects: Phaser.GameObjects.GameObject[]) => {
+          if (gameObjects.length > 0) {
+             const gameObject = gameObjects[0] as Phaser.GameObjects.Rectangle;
+             const id = gameObject.getData("id");
+             if (id && gameObject.getData("clickStartX") !== undefined) {
+               const dx = pointer.x - gameObject.getData("clickStartX");
+               const dy = pointer.y - gameObject.getData("clickStartY");
+               const dt = this.time.now - gameObject.getData("clickStartTime");
+               if (Math.hypot(dx, dy) < 5 && dt < 300) {
+                 // It's a short click, notify server
+                 this.room.send("click_card", { id });
+                 this.spawnClickIndicator(pointer.x, pointer.y);
+                 gameObject.setData("clickStartX", undefined);
+               }
+             }
+          }
+      });
+
+      this.input.on("dragstart", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle) => {
+          if (!this.room) return;
+          const id = gameObject.getData("id");
+          if (id) {
+            this.room.send("drag_start", { id });
+            this.children.bringToTop(gameObject);
+            const label = this.cardLabels.get(id);
+            if (label) this.children.bringToTop(label);
+            gameObject.setData("clickStartX", undefined); // It's a drag, so cancel any potential click
+          }
+      });
+
       this.input.on("drag", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle, dragX: number, dragY: number) => {
         if (!this.room) return;
         const id = gameObject.getData("id");
@@ -106,6 +157,14 @@ export class MainScene extends Phaser.Scene {
             y: Math.round(dragY),
           });
         }
+      });
+      
+      this.input.on("dragend", (pointer: Phaser.Input.Pointer, gameObject: Phaser.GameObjects.Rectangle) => {
+          if (!this.room) return;
+          const id = gameObject.getData("id");
+          if (id) {
+             this.room.send("drop_card", { id });
+          }
       });
 
     } catch (err) {
@@ -122,8 +181,13 @@ export class MainScene extends Phaser.Scene {
     const CARD_W = 80;
     const CARD_H = 110;
 
-    const rect = this.add.rectangle(card.x, card.y, CARD_W, CARD_H, 0xf5e6c8)
-      .setStrokeStyle(2, 0xa0805a)
+    let color = 0xf5e6c8; // basic (beige)
+    if (card.type === "coin") color = 0xffd700; // gold
+    if (card.type === "booster") color = 0x8a2be2; // purple
+    if (card.type === "worker") color = 0x4682b4; // steel blue
+
+    const rect = this.add.rectangle(card.x, card.y, CARD_W, CARD_H, color)
+      .setStrokeStyle(2, 0x4a3b2b)
       .setInteractive({ useHandCursor: true });
 
     this.input.setDraggable(rect);
