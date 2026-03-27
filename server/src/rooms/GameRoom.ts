@@ -37,19 +37,9 @@ export class GameRoom extends Room<GameState> {
       const dx = data.x - card.x;
       const dy = data.y - card.y;
 
-      const moveRecursively = (currentCard: Card, offsetX: number, offsetY: number) => {
-        currentCard.x += offsetX;
-        currentCard.y += offsetY;
-        
-        // Find children and move them too
-        this.state.cards.forEach((child) => {
-          if (child.parentId === currentCard.id) {
-            moveRecursively(child, offsetX, offsetY);
-          }
-        });
-      };
-
-      moveRecursively(card, dx, dy);
+      card.x += dx;
+      card.y += dy;
+      this.offsetChildren(card, dx, dy);
       console.log(`[GameRoom] Moved '${data.id}' to (${data.x}, ${data.y}) by ${client.sessionId}`);
     });
 
@@ -144,21 +134,20 @@ export class GameRoom extends Room<GameState> {
         const dy = targetY - card.y;
         const dx = targetX - card.x;
         
-        const offsetChildren = (currentCard: Card, offsetX: number, offsetY: number) => {
-           this.state.cards.forEach((child) => {
-             if (child.parentId === currentCard.id) {
-               child.x += offsetX;
-               child.y += offsetY;
-               offsetChildren(child, offsetX, offsetY);
-             }
-           });
-        };
-        
         card.x += dx;
         card.y += dy;
-        offsetChildren(card, dx, dy);
+        this.offsetChildren(card, dx, dy);
         console.log(`[GameRoom] Stacked '${card.id}' on '${targetCard.id}'`);
       }
+
+      // After dropping, ensure the ENTIRE stack remains in-bounds (pushing back if out)
+      let rootCard = card;
+      while (rootCard.parentId) {
+        const p = this.state.cards.get(rootCard.parentId);
+        if (p) rootCard = p;
+        else break;
+      }
+      this.enforceBounds(rootCard);
     });
 
     this.onMessage("click_card", (client: Client, data: { id: string }) => {
@@ -242,12 +231,43 @@ export class GameRoom extends Room<GameState> {
     const card = new Card();
     card.id = id;
     card.type = type;
-    card.x = x;
-    card.y = y;
+    
+    const MARGIN_X = 50;
+    const MARGIN_Y = 65;
+    card.x = Math.max(MARGIN_X, Math.min(800 - MARGIN_X, x));
+    card.y = Math.max(MARGIN_Y, Math.min(600 - MARGIN_Y, y));
+    
     card.parentId = "";
     card.value = 0;
     card.progress = -1;
     this.state.cards.set(id, card);
+  }
+
+  private offsetChildren(currentCard: Card, offsetX: number, offsetY: number) {
+      this.state.cards.forEach((child) => {
+          if (child.parentId === currentCard.id) {
+              child.x += offsetX;
+              child.y += offsetY;
+              this.offsetChildren(child, offsetX, offsetY);
+          }
+      });
+  }
+
+  private enforceBounds(root: Card) {
+      const MARGIN_X = 50;
+      const MARGIN_Y = 65;
+      
+      let clampedX = Math.max(MARGIN_X, Math.min(800 - MARGIN_X, root.x));
+      let clampedY = Math.max(MARGIN_Y, Math.min(600 - MARGIN_Y, root.y));
+      
+      const dx = clampedX - root.x;
+      const dy = clampedY - root.y;
+      
+      if (dx !== 0 || dy !== 0) {
+          root.x += dx;
+          root.y += dy;
+          this.offsetChildren(root, dx, dy);
+      }
   }
 }
 

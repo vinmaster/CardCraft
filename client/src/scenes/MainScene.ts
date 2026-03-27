@@ -76,12 +76,23 @@ export class MainScene extends Phaser.Scene {
           const label = this.cardLabels.get(key);
 
           if (sprite) {
+            let isBeingDragged = false;
+            let curr = key;
+            while (curr) {
+               if (curr === this.draggedCardId) { isBeingDragged = true; break; }
+               const c = this.room.state.cards.get(curr);
+               curr = c ? c.parentId : "";
+            }
+
+            const ease = isBeingDragged ? "Sine.easeOut" : "Back.easeOut";
+            const duration = isBeingDragged ? 100 : 300;
+            
             this.tweens.add({
               targets: sprite,
               x: card.x,
               y: card.y,
-              duration: 150,
-              ease: "Sine.easeOut",
+              duration: duration,
+              ease: ease,
             });
           }
             
