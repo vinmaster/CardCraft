@@ -20,11 +20,11 @@ export class GameRoom extends Room<GameState> {
 
     // Seed test cards so the client has something to interact with immediately
     this.spawnCard("card_1", "gold_mine", 100, 50);
-    this.spawnCard("card_2", "gold_mine", 200, 50);
-    this.spawnCard("card_3", "booster", 100, 200);
-    this.spawnCard("card_4", "worker", 250, 200);
-    this.spawnCard("card_5", "coin", 350, 200);
-    this.spawnCard("card_6", "tree", 450, 200);
+    this.spawnCard("card_2", "stone_mine", 200, 50);
+    this.spawnCard("card_3", "tree", 300, 50);
+    this.spawnCard("card_4", "booster", 100, 200);
+    this.spawnCard("card_5", "worker", 250, 200);
+    this.spawnCard("card_6", "coin", 200, 500);
     this.spawnCard("card_shop", "shop", 100, 500);
     this.spawnCard("card_sell", "sell_box", 700, 500);
 
@@ -144,7 +144,7 @@ export class GameRoom extends Room<GameState> {
 
             console.log(`[GameRoom] Sell box consumed ${soldCount} cards.`);
             handledSpecial = true;
-          } else if (card.type === target.type || (card.type === "worker" && (target.type === "gold_mine" || target.type === "tree"))) {
+          } else if (card.type === target.type || (card.type === "worker" && (target.type === "gold_mine" || target.type === "tree" || target.type === "stone_mine"))) {
             bestTarget = target;
             minDistance = dist;
           }
@@ -185,7 +185,7 @@ export class GameRoom extends Room<GameState> {
 
       if (card.type === "booster") {
         this.state.cards.delete(card.id);
-        const types = ["gold_mine", "worker", "tree"];
+        const types = ["gold_mine", "worker", "tree", "stone_mine"];
         for (let i = 0; i < 3; i++) {
           const newType = types[Math.floor(Math.random() * types.length)];
           const rId = "card_" + Math.random().toString(36).substr(2, 6);
@@ -232,8 +232,8 @@ export class GameRoom extends Room<GameState> {
     });
 
     this.state.cards.forEach((card) => {
-      // Only "gold_mine" and "tree" cards act as production centers
-      if (card.type === "gold_mine" || card.type === "tree") {
+      // Only "gold_mine", "tree", and "stone_mine" cards act as production centers
+      if (card.type === "gold_mine" || card.type === "tree" || card.type === "stone_mine") {
         let workerCount = 0;
         let curr = getChildren.get(card.id);
 
@@ -252,7 +252,7 @@ export class GameRoom extends Room<GameState> {
 
           if (timer >= spawnTime) {
             timer = 0;
-            const resourceType = card.type === "tree" ? "wood" : "coin";
+            const resourceType = card.type === "tree" ? "wood" : (card.type === "stone_mine" ? "stone" : "coin");
             const rId = resourceType + "_" + Math.random().toString(36).substr(2, 6);
             // Spawn resource physically underneath the stack
             this.spawnCard(rId, resourceType, card.x + (Math.random() * 40 - 20), card.y + 60, true);
@@ -291,7 +291,7 @@ export class GameRoom extends Room<GameState> {
     card.y = Math.max(MARGIN_Y, Math.min(600 - MARGIN_Y, y));
 
     card.parentId = "";
-    card.value = type === "tree" ? 3 : (type === "gold_mine" ? 2 : 0);
+    card.value = (type === "tree" || type === "stone_mine") ? 3 : (type === "gold_mine" ? 2 : 0);
     card.progress = -1;
     this.state.cards.set(id, card);
 
@@ -375,7 +375,7 @@ export class GameRoom extends Room<GameState> {
     card.x += dx;
     card.y += dy;
     this.offsetChildren(card, dx, dy);
-    console.log(`[GameRoom] Auto-Stacked spawned '${card.id}' on '${targetCard.id}'`);
+    // console.log(`[GameRoom] Auto-Stacked spawned '${card.id}' on '${targetCard.id}'`);
 
     let rootCard = card;
     while (rootCard.parentId) {

@@ -108,8 +108,10 @@ export class MainScene extends Phaser.Scene {
             label.setText(`Shop\n(${costLeft} left)`);
           }
           
-          if ((card.type === "tree" || card.type === "gold_mine") && label) {
-            const displayName = card.type === "gold_mine" ? "Gold Mine" : "Tree";
+          if ((card.type === "tree" || card.type === "gold_mine" || card.type === "stone_mine") && label) {
+            let displayName = "Tree";
+            if (card.type === "gold_mine") displayName = "Gold Mine";
+            if (card.type === "stone_mine") displayName = "Stone Mine";
             label.setText(`${displayName}\n(${card.value} left)`);
           }
           
@@ -321,6 +323,8 @@ export class MainScene extends Phaser.Scene {
     let color = 0xf5e6c8; // beige generic
     if (card.type === "gold_mine") color = 0xb8860b; // dark golden rod
     if (card.type === "coin") color = 0xffd700; // gold
+    if (card.type === "stone_mine") color = 0x808080; // Gray
+    if (card.type === "stone") color = 0xa9a9a9; // DarkGray
     if (card.type === "booster") color = 0x8a2be2; // purple
     if (card.type === "worker") color = 0x4682b4; // steel blue
     if (card.type === "tree") color = 0x2e8b57; // sea green
@@ -358,8 +362,10 @@ export class MainScene extends Phaser.Scene {
     }
 
     let labelText = `${card.type}\n${card.id}`;
-    if (card.type === "tree" || card.type === "gold_mine") {
-      const displayName = card.type === "gold_mine" ? "Gold Mine" : "Tree";
+    if (card.type === "tree" || card.type === "gold_mine" || card.type === "stone_mine") {
+      let displayName = "Tree";
+      if (card.type === "gold_mine") displayName = "Gold Mine";
+      if (card.type === "stone_mine") displayName = "Stone Mine";
       labelText = `${displayName}\n(${card.value} left)`;
     }
     if (card.type === "shop") {
