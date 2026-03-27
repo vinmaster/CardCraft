@@ -19,14 +19,14 @@ export class GameRoom extends Room<GameState> {
     this.setSimulationInterval((deltaTime) => this.update(deltaTime), 200);
 
     // Seed test cards so the client has something to interact with immediately
-    this.spawnCard("card_1", "basic", 100, 100);
-    this.spawnCard("card_2", "basic", 200, 100);
-    this.spawnCard("card_3", "booster", 100, 250);
-    this.spawnCard("card_4", "worker", 250, 250);
-    this.spawnCard("card_5", "coin", 350, 250);
-    this.spawnCard("card_6", "tree", 450, 250);
-    this.spawnCard("card_shop", "shop", 100, 450);
-    this.spawnCard("card_sell", "sell_box", 300, 450);
+    this.spawnCard("card_1", "basic", 100, 50);
+    this.spawnCard("card_2", "basic", 200, 50);
+    this.spawnCard("card_3", "booster", 100, 200);
+    this.spawnCard("card_4", "worker", 250, 200);
+    this.spawnCard("card_5", "coin", 350, 200);
+    this.spawnCard("card_6", "tree", 450, 200);
+    this.spawnCard("card_shop", "shop", 100, 500);
+    this.spawnCard("card_sell", "sell_box", 700, 500);
 
     // Listen for move_card messages from clients
     this.onMessage("move_card", (client: Client, data: MoveCardMessage) => {
@@ -119,13 +119,13 @@ export class GameRoom extends Room<GameState> {
               if (curr.type !== "coin" && curr.type !== "shop" && curr.type !== "sell_box") {
                 soldCount++;
                 const toDeleteId = curr.id;
-                
+
                 // Keep track of the next attached item to process
                 let nextChild: Card | undefined = undefined;
-                this.state.cards.forEach(c => { if(c.parentId === toDeleteId) nextChild = c; });
-                
+                this.state.cards.forEach(c => { if (c.parentId === toDeleteId) nextChild = c; });
+
                 this.state.cards.delete(toDeleteId);
-                
+
                 // Make sure to clean up any active workers running on deleted cards
                 this.workerTimers.delete(toDeleteId);
                 curr = nextChild;
@@ -134,35 +134,35 @@ export class GameRoom extends Room<GameState> {
                 break;
               }
             }
-            
+
             // Spawn a coin for every card successfully sold as a single stack
             let firstCoinId: string | null = null;
             let previousCoinId: string | null = null;
-            
+
             for (let i = 0; i < soldCount; i++) {
               const rId = "coin_" + Math.random().toString(36).substr(2, 6);
               this.spawnCard(rId, "coin", target.x + 80, target.y + (i * 20));
-              
+
               const spawnedCoin = this.state.cards.get(rId);
               if (spawnedCoin) {
                 // Ensure perfect visual stacking offset regardless of individual spawn clamps
                 spawnedCoin.y = target.y + (i * 20);
-                
+
                 if (previousCoinId) {
-                   spawnedCoin.parentId = previousCoinId;
+                  spawnedCoin.parentId = previousCoinId;
                 } else {
-                   firstCoinId = rId;
+                  firstCoinId = rId;
                 }
                 previousCoinId = rId;
               }
             }
-            
+
             // If the stack is too tall and goes off screen, push the entire stack back
             if (firstCoinId) {
-               const rootCoin = this.state.cards.get(firstCoinId);
-               if (rootCoin) this.enforceBounds(rootCoin);
+              const rootCoin = this.state.cards.get(firstCoinId);
+              if (rootCoin) this.enforceBounds(rootCoin);
             }
-            
+
             console.log(`[GameRoom] Sell box consumed ${soldCount} cards.`);
             handledSpecial = true;
           } else if (card.type === target.type || (card.type === "worker" && (target.type === "basic" || target.type === "tree"))) {
@@ -206,11 +206,11 @@ export class GameRoom extends Room<GameState> {
 
       if (card.type === "booster") {
         this.state.cards.delete(card.id);
-        const types = ["basic", "coin", "worker", "tree"];
+        const types = ["basic", "worker", "tree"];
         for (let i = 0; i < 3; i++) {
           const newType = types[Math.floor(Math.random() * types.length)];
           const rId = "card_" + Math.random().toString(36).substr(2, 6);
-          this.spawnCard(rId, newType, card.x + ((i - 1) * 60), card.y - 40);
+          this.spawnCard(rId, newType, card.x + ((i - 1) * 60), card.y - 40, false);
         }
         // console.log(`[GameRoom] Opened booster ${card.id}`);
       }
@@ -257,7 +257,7 @@ export class GameRoom extends Room<GameState> {
       if (card.type === "basic" || card.type === "tree") {
         let workerCount = 0;
         let curr = getChildren.get(card.id);
-        
+
         // Count consecutive workers stacked
         while (curr && curr.type === "worker") {
           workerCount++;
@@ -268,15 +268,15 @@ export class GameRoom extends Room<GameState> {
           const spawnTime = Math.max(1000, 5000 - ((workerCount - 1) * 2000));
           let timer = this.workerTimers.get(card.id) || 0;
           timer += deltaTime;
-          
+
           card.progress = Math.min(100, Math.floor((timer / spawnTime) * 100));
-          
+
           if (timer >= spawnTime) {
             timer = 0;
             const resourceType = card.type === "tree" ? "wood" : "coin";
             const rId = resourceType + "_" + Math.random().toString(36).substr(2, 6);
             // Spawn resource physically underneath the stack
-            this.spawnCard(rId, resourceType, card.x + (Math.random() * 40 - 20), card.y + 60);
+            this.spawnCard(rId, resourceType, card.x + (Math.random() * 40 - 20), card.y + 60, true);
 
             if (card.type === "tree") {
               card.value -= 1;
@@ -303,7 +303,7 @@ export class GameRoom extends Room<GameState> {
     });
   }
 
-  private spawnCard(id: string, type: string, x: number, y: number) {
+  private spawnCard(id: string, type: string, x: number, y: number, autoStack: boolean = false) {
     const card = new Card();
     card.id = id;
     card.type = type;
@@ -317,6 +317,96 @@ export class GameRoom extends Room<GameState> {
     card.value = type === "tree" ? 3 : 0;
     card.progress = -1;
     this.state.cards.set(id, card);
+
+    if (autoStack) {
+      const initialTarget = this.findAutoStackTarget(card);
+      if (initialTarget) {
+        // Wait for client spawn animation to finish, then slide into stack
+        this.clock.setTimeout(() => {
+          const c = this.state.cards.get(id);
+          if (c && !c.parentId) {
+            this.attemptAutoStack(c);
+          }
+        }, 600);
+      } else {
+        let rootCard = card;
+        while (rootCard.parentId) {
+          const p = this.state.cards.get(rootCard.parentId);
+          if (p) rootCard = p;
+          else break;
+        }
+        this.enforceBounds(rootCard);
+      }
+    } else {
+      this.enforceBounds(card);
+    }
+  }
+
+  private attemptAutoStack(card: Card) {
+    const target = this.findAutoStackTarget(card);
+    if (target) {
+      this.executeAutoStack(card, target);
+    }
+  }
+
+  private findAutoStackTarget(card: Card): Card | null {
+    let bestTarget: Card | null = null;
+    let minDistance = 150; // Increased radius to catch stacks above/below/left/right
+
+    this.state.cards.forEach((target) => {
+      if (target.id === card.id) return;
+
+      let isDescendant = false;
+      let curr = target;
+      while (curr.parentId) {
+        if (curr.parentId === card.id) {
+          isDescendant = true; break;
+        }
+        curr = this.state.cards.get(curr.parentId)!;
+        if (!curr) break;
+      }
+      if (isDescendant) return;
+
+      const dist = Math.hypot(card.x - target.x, card.y - target.y);
+
+      if (dist < minDistance && card.type === target.type) {
+        // Is target the top of a stack?
+        let isTargetTop = true;
+        this.state.cards.forEach((c) => {
+          if (c.parentId === target.id) isTargetTop = false;
+        });
+
+        if (isTargetTop) {
+          bestTarget = target;
+          minDistance = dist;
+        }
+      }
+    });
+
+    return bestTarget;
+  }
+
+  private executeAutoStack(card: Card, targetCard: Card) {
+    card.parentId = targetCard.id;
+
+    const targetY = targetCard.y + 20;
+    const targetX = targetCard.x;
+
+    const dy = targetY - card.y;
+    const dx = targetX - card.x;
+
+    card.x += dx;
+    card.y += dy;
+    this.offsetChildren(card, dx, dy);
+    console.log(`[GameRoom] Auto-Stacked spawned '${card.id}' on '${targetCard.id}'`);
+
+    let rootCard = card;
+    while (rootCard.parentId) {
+      const p = this.state.cards.get(rootCard.parentId);
+      if (p) rootCard = p;
+      else break;
+    }
+    this.enforceBounds(rootCard);
   }
 
   private offsetChildren(currentCard: Card, offsetX: number, offsetY: number) {
