@@ -10,6 +10,7 @@ interface CardState {
   x: number;
   y: number;
   parentId: string;
+  value: number;
 }
 
 export class MainScene extends Phaser.Scene {
@@ -90,6 +91,11 @@ export class MainScene extends Phaser.Scene {
               duration: 150,
               ease: "Sine.easeOut",
             });
+            
+            if (card.type === "shop") {
+              const costLeft = 3 - ((card.value || 0) % 3);
+              label.setText(`Shop\n(${costLeft} left)`);
+            }
           }
           this.updateDepths();
         });
@@ -221,15 +227,27 @@ export class MainScene extends Phaser.Scene {
     if (card.type === "coin") color = 0xffd700; // gold
     if (card.type === "booster") color = 0x8a2be2; // purple
     if (card.type === "worker") color = 0x4682b4; // steel blue
+    if (card.type === "shop") color = 0x228b22; // forest green
+    if (card.type === "sell_box") color = 0xcd5c5c; // indian red
 
     const rect = this.add.rectangle(card.x, card.y, CARD_W, CARD_H, color)
       .setStrokeStyle(2, 0x4a3b2b)
       .setInteractive({ useHandCursor: true });
 
-    this.input.setDraggable(rect);
+    if (card.type !== "shop" && card.type !== "sell_box") {
+        this.input.setDraggable(rect);
+    }
+    
     rect.setData('id', key);
 
-    const label = this.add.text(card.x, card.y - 30, `${card.type}\n${card.id}`, {
+    let labelText = `${card.type}\n${card.id}`;
+    if (card.type === "shop") {
+      const costLeft = 3 - ((card.value || 0) % 3);
+      labelText = `Shop\n(${costLeft} left)`;
+    }
+    if (card.type === "sell_box") labelText = `Sell Box`;
+
+    const label = this.add.text(card.x, card.y - 30, labelText, {
       fontSize: "11px",
       color: "#2c1a0e",
       fontFamily: "monospace",

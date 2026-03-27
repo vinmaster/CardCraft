@@ -23,6 +23,8 @@ export class GameRoom extends Room<GameState> {
     this.spawnCard("card_3", "booster", 100, 250);
     this.spawnCard("card_4", "worker", 250, 250);
     this.spawnCard("card_5", "coin", 350, 250);
+    this.spawnCard("card_shop", "shop", 100, 450);
+    this.spawnCard("card_sell", "sell_box", 300, 450);
 
     // Listen for move_card messages from clients
     this.onMessage("move_card", (client: Client, data: MoveCardMessage) => {
@@ -65,9 +67,10 @@ export class GameRoom extends Room<GameState> {
 
       let bestTarget: Card | null = null;
       let minDistance = 50; 
+      let handledSpecial = false;
 
       this.state.cards.forEach((target) => {
-        if (target.id === card.id) return;
+        if (target.id === card.id || handledSpecial) return;
         
         // Prevent cyclic dependencies
         let isDescendant = false;
@@ -83,16 +86,57 @@ export class GameRoom extends Room<GameState> {
 
         const dist = Math.hypot(card.x - target.x, card.y - target.y);
         if (dist < minDistance) {
-          if (card.type === target.type || (card.type === "worker" && target.type === "basic")) {
+          if (target.type === "shop" && card.type === "coin") {
+            // Consume coin stack
+            let curr: Card | undefined = card;
+            let count = 0;
+            while (curr) {
+              if (curr.type === "coin") {
+                count++;
+                const toDeleteId = curr.id;
+                // find next child before deleting
+                let nextChild: Card | undefined = undefined;
+                this.state.cards.forEach(c => { if(c.parentId === toDeleteId) nextChild = c; });
+                
+                this.state.cards.delete(toDeleteId);
+                curr = nextChild;
+              } else {
+                curr.parentId = ""; // drop the rest
+                break;
+              }
+            }
+            
+            const targetCard = target as Card;
+            const previousValue = targetCard.value;
+            targetCard.value += count;
+            
+            // Spawn boosters depending on how many multiples of 3 we just crossed
+            const newBoosters = Math.floor(targetCard.value / 3) - Math.floor(previousValue / 3);
+            for (let i = 0; i < newBoosters; i++) {
+                const rId = "card_booster_" + Math.random().toString(36).substr(2, 6);
+                this.spawnCard(rId, "booster", targetCard.x + 80 + (i * 20), targetCard.y);
+            }
+            
+            console.log(`[GameRoom] Shop consumed ${count} coins. Total: ${targetCard.value}`);
+            handledSpecial = true;
+          } else if (target.type === "sell_box" && card.type !== "coin" && card.type !== "shop" && card.type !== "sell_box") {
+             // Consume card, give coin
+             this.state.cards.delete(card.id);
+             const rId = "coin_" + Math.random().toString(36).substr(2, 6);
+             this.spawnCard(rId, "coin", target.x + 80, target.y);
+             handledSpecial = true;
+          } else if (card.type === target.type || (card.type === "worker" && target.type === "basic")) {
             bestTarget = target;
             minDistance = dist;
           }
         }
       });
 
+      if (handledSpecial) return;
+
       if (bestTarget) {
-        card.parentId = bestTarget.id;
         const targetCard = bestTarget as Card;
+        card.parentId = targetCard.id;
         // Shift logically stacked items slightly
         const targetY = targetCard.y + 20;
         const targetX = targetCard.x;
@@ -177,6 +221,7 @@ export class GameRoom extends Room<GameState> {
     card.x = x;
     card.y = y;
     card.parentId = "";
+    card.value = 0;
     this.state.cards.set(id, card);
   }
 }

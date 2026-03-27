@@ -6,4 +6,5 @@ export class Card extends Schema {
   @type("number") x: number = 0;
   @type("number") y: number = 0;
   @type("string") parentId: string = ""; // empty string = no parent
+  @type("number") value: number = 0;
 }
