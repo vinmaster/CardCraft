@@ -108,6 +108,10 @@ export class MainScene extends Phaser.Scene {
             label.setText(`Shop\n(${costLeft} left)`);
           }
           
+          if (card.type === "tree" && label) {
+            label.setText(`tree\n(${card.value} left)`);
+          }
+          
           if (sprite) {
              const pbBg = sprite.getByName("pbBg") as Phaser.GameObjects.Rectangle;
              const pbFill = sprite.getByName("pbFill") as Phaser.GameObjects.Rectangle;
@@ -317,6 +321,8 @@ export class MainScene extends Phaser.Scene {
     if (card.type === "coin") color = 0xffd700; // gold
     if (card.type === "booster") color = 0x8a2be2; // purple
     if (card.type === "worker") color = 0x4682b4; // steel blue
+    if (card.type === "tree") color = 0x2e8b57; // sea green
+    if (card.type === "wood") color = 0xdeb887; // burly wood
     
     const isZone = card.type === "shop" || card.type === "sell_box";
     if (isZone) {
@@ -350,6 +356,9 @@ export class MainScene extends Phaser.Scene {
     }
 
     let labelText = `${card.type}\n${card.id}`;
+    if (card.type === "tree") {
+      labelText = `tree\n(${card.value} left)`;
+    }
     if (card.type === "shop") {
       const costLeft = 3 - ((card.value || 0) % 3);
       labelText = `Shop\n(${costLeft} left)`;
