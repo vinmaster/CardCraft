@@ -33,6 +33,10 @@ export class MainScene extends Phaser.Scene {
     super({ key: "MainScene" });
   }
 
+  preload() {
+    this.load.image("coin", "assets/coin.png");
+  }
+
   async create() {
     // -----------------------------------------------------------------------
     // 1. Draw a simple grid background so movement is visually obvious
@@ -365,7 +369,13 @@ export class MainScene extends Phaser.Scene {
       container.add(innerRect);
     }
 
-    let labelText = `${card.type}\n${card.id}`;
+    if (card.type === "coin") {
+      const coinImg = this.add.image(0, 10, "coin");
+      coinImg.setDisplaySize(60, 60);
+      container.add(coinImg);
+    }
+
+    let labelText = `${card.type}`;
     if (card.type === "tree" || card.type === "gold_mine" || card.type === "stone_mine") {
       let displayName = "Tree";
       if (card.type === "gold_mine") displayName = "Gold Mine";
